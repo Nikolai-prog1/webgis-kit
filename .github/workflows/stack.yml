@@ -87,9 +87,9 @@ jobs:
       - name: Download OpenStreetMap buildings and clip Sofia
         run: |
           mkdir -p .cache/osm && cd .cache/osm
-          curl -sSfL --retry 5 --retry-all-errors --retry-delay 20 -o bulgaria.zip https://download.geofabrik.de/europe/bulgaria-latest-free.shp.zip
-          unzip -q -o bulgaria.zip 'gis_osm_buildings_a_free_1.*'
-          ogr2ogr -f GPKG sofia_buildings.gpkg gis_osm_buildings_a_free_1.shp -nln sofia_buildings -spat 22.90 42.40 23.80 42.95
+          # Geofabrik no longer publishes the free shapefile extract; read the building polygons from the .osm.pbf.
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 20 -o bulgaria.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
+          ogr2ogr -f GPKG sofia_buildings.gpkg bulgaria.osm.pbf multipolygons -nln sofia_buildings -nlt MULTIPOLYGON -spat 22.90 42.40 23.80 42.95 -where "building IS NOT NULL" -select osm_id,osm_way_id,name,building
           ogrinfo -so sofia_buildings.gpkg sofia_buildings | grep -E "Feature Count|Geometry"
           echo "WEBGIS_IMPORT_SEARCH_VALUE=$(ogrinfo -q -sql "SELECT name FROM sofia_buildings WHERE name IS NOT NULL AND length(name) > 5 LIMIT 1" sofia_buildings.gpkg | sed -n 's/.*name (String) = //p' | head -1)" >> "$GITHUB_ENV"
       - run: npm run stack -- up --mode docker
