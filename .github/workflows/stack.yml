@@ -188,7 +188,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@v3
         with:
           environment-name: pg
           create-args: python=3.13 postgresql=17 postgis
