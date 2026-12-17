@@ -2,6 +2,13 @@
 
 This file follows Keep a Changelog. The initial release is 0.1.0.
 
+## [Unreleased]
+
+### Fixed
+
+- Imported layers get distinct colours. The third layer of an import no longer takes the second layer's stroke (a line layer imported after a polygon layer was invisible), later imports continue the palette instead of starting again with blue, a re-imported layer keeps its current style, and line layers draw wider.
+- Development dependencies updated for the `cross-spawn` and `minimatch` advisories (used only by ESLint, not by the built map).
+
 ## [0.3.1] - 2026-11-24
 
 Findings from independent Claude and Codex runs of 0.3.0 (Codex built a Windows portable PostGIS/GeoServer map drawn in BGS2005).

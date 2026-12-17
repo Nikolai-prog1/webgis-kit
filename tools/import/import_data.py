@@ -22,7 +22,22 @@ from publish_geoserver import build_plan, execute_plan, Client, validate_url
 
 TRANSLIT = dict(zip('абвгдежзийклмнопрстуфхцчшщъьюяёыэ',
                     ['a','b','v','g','d','e','zh','z','i','y','k','l','m','n','o','p','r','s','t','u','f','h','ts','ch','sh','sht','a','','yu','ya','yo','y','e']))
-PALETTE = ['#4A8BDF', '#A0006D', '#EFFAFD']
+# Distinct hues that stay readable on OpenStreetMap and over each other's fills.
+PALETTE = ['#4A8BDF', '#A0006D', '#E07B00', '#2E9D5B', '#7A4FD0', '#C23B22']
+
+def layer_colors(config, items):
+    """Give each new layer the next palette colour after the configured layers, so successive imports differ;
+    a layer that is already configured keeps the colour of its current style."""
+    layers = {layer.get('id'): layer for layer in config.get('layers', [])}
+    colors, used = {}, len(layers)
+    for item in items:
+        current = (layers.get(item['name'].replace('_','-')) or {}).get('style', {}).get('stroke')
+        if current: colors[item['name']] = current
+        else: colors[item['name']] = PALETTE[used % len(PALETTE)]; used += 1
+    return colors
+
+def layer_style(geometry, color):
+    return {'fill':color,'stroke':color,'strokeWidth':2.5 if geometry == 'line' else 1.5,'fillOpacity':.35,'radius':6}
 
 def name(value, used=None):
     text = ''.join(TRANSLIT.get(char, char) for char in str(value).lower())
@@ -278,17 +293,18 @@ def configure(config, items, target, service, workspace, section=None, search='a
         block = {'id':section_id,'title':title,'open':True,'blocks':[]}; sections.append(block)
     listing = next((b for b in block['blocks'] if b['type'] == 'layer-list'), None)
     if not listing: listing = {'type':'layer-list','layers':[]}; block['blocks'].insert(0,listing)
-    for index,item in enumerate(items):
+    colors = layer_colors(config, items)
+    for item in items:
         layer_id = item['name'].replace('_','-')
-        color = PALETTE[index % len(PALETTE)]
         layer = {'id':layer_id,'title':item['title'],'geometry':item['geometry'],'visible':True,'queryable':True,'table':True,'legend':'auto',
                  'source':{'type':'wms','service':service,'layers':workspace+':'+item['name']} if target == 'postgis' else {'type':'geojson','url':f'data/{item["name"]}.geojson'},
                  'fields':{key:{'label':field['label'],**({'hidden':True} if key == item['primary'] or field['type'] == 'jsonb' else {})} for key,field in item['fields'].items()}}
         layer['fields'].setdefault(item['primary'], {'label':item['primary'],'hidden':True})
         if item['extent']: layer['extent'] = item['extent']
-        if target == 'geojson': layer['style'] = {'fill':color,'stroke':'#A0006D' if color == '#EFFAFD' else color,'strokeWidth':1.5,'fillOpacity':.35,'radius':6}
         layers = config.setdefault('layers', [])
         existing = next((i for i,v in enumerate(layers) if v['id'] == layer_id), None)
+        if target == 'geojson' and (existing is None or 'style' not in layers[existing]):
+            layer['style'] = layer_style(item['geometry'], colors[item['name']])
         if existing is None: layers.append(layer)
         else: layers[existing] = {**layers[existing], **layer}
         if layer_id not in listing['layers']: listing['layers'].append(layer_id)
@@ -451,9 +467,10 @@ def import_data(args):
             for key,value in stats['distinct'].items(): item['fields'][key]['distinct'] = value
         manifest = publish_manifest(items,settings,workspace,args.schema)
         (audit / 'styles').mkdir()
-        for index,item in enumerate(items):
-            color = PALETTE[index % len(PALETTE)]
-            symbol = {'kind':item['geometry'],'fill':color,'stroke':'#A0006D' if color == '#EFFAFD' else color,'width':1.5,'size':9,'fillOpacity':.4}
+        colors = layer_colors(config, items)
+        for item in items:
+            color = colors[item['name']]
+            symbol = {'kind':item['geometry'],'fill':color,'stroke':color,'width':2.5 if item['geometry'] == 'line' else 1.5,'size':9,'fillOpacity':.4}
             (audit / f'styles/{item["name"]}.sld').write_text(write_sld(item['name'],[{'symbols':[symbol]}]),encoding='utf-8')
         (audit / 'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         url = settings['GEOSERVER_URL'].rstrip('/')

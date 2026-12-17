@@ -96,6 +96,23 @@ class ImportTests(unittest.TestCase):
         config['map']['homeExtent'] = [20,40,30,45]
         self.assertEqual(module.configure(config,[item],'geojson','main','fixture')['map']['homeExtent'],[20,40,30,45])
 
+    def test_layers_get_distinct_colours_within_and_across_imports(self):
+        config = json.loads((self.instance / 'static/config/app.json').read_text(encoding='utf-8'))
+        items = []
+        for index, layer_name in enumerate(['cities','countries','rivers']):
+            item = module.dataset(self.file); item['name'] = layer_name; item['title'] = layer_name
+            if index == 2: item['geometry'] = 'line'
+            items.append(item)
+        first = module.configure(config,items,'geojson','main','fixture')
+        strokes = [layer['style']['stroke'] for layer in first['layers']]
+        self.assertEqual(len(set(strokes)),3)
+        self.assertGreater(first['layers'][2]['style']['strokeWidth'],first['layers'][1]['style']['strokeWidth'])
+        later = module.dataset(self.file); later['name'] = 'roads'; later['title'] = 'roads'
+        second = module.configure(first,[later],'geojson','main','fixture')
+        self.assertNotIn(second['layers'][3]['style']['stroke'],strokes)
+        again = module.configure(first,[items[1]],'geojson','main','fixture')
+        self.assertEqual(again['layers'][1]['style'],first['layers'][1]['style'])
+
     def test_single_feature_layers_get_no_automatic_search_or_filter(self):
         self.data['features'] = self.data['features'][:1]
         self.file.write_text(json.dumps(self.data, ensure_ascii=False), encoding='utf-8')
